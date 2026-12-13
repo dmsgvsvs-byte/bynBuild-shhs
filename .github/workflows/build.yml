@@ -1,0 +1,50 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform
+        run: |
+          mkdir -p /tmp/src && cp -r lib pubspec.yaml /tmp/src/
+          flutter create --platforms=android --project-name footballgame --org com.footballgame .
+          rm -rf test
+          cp -r /tmp/src/lib/. lib/
+          cp /tmp/src/pubspec.yaml pubspec.yaml
+
+      - name: Patch AndroidManifest
+        run: |
+          python3 - <<'EOF'
+          import re
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          s = re.sub(r'android:label="[^"]*"', 'android:label="نجوم الملعب"', s, count=1)
+          if "android:screenOrientation" not in s:
+              s = s.replace("<activity", '<activity android:screenOrientation="sensorLandscape"', 1)
+          open(p, "w", encoding="utf-8").write(s)
+          EOF
+
+      - run: flutter pub get
+
+      - run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: footballgame-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
